@@ -55,6 +55,22 @@ vertex-ai-samples/
 │   ├── pytorch_*/
 │   ├── sklearn_*/
 │   └── ...
+├── .cloud-build/               # Notebook execution and testing infrastructure (internal)
+│   ├── notebook-execution-test-cloudbuild.yaml   # Cloud Build config (24h timeout)
+│   ├── execute_changed_notebooks_cli.py           # CLI: execute changed notebooks
+│   ├── execute_changed_notebooks_helper.py        # Concurrent execution logic
+│   ├── execute_notebook_cli.py                    # CLI: single notebook execution
+│   ├── execute_notebook_helper.py                 # Execution helper
+│   ├── execute_notebook_remote.py                 # Remote execution with auth
+│   ├── requirements.txt                           # Python deps for test infra
+│   ├── cleanup/                                   # GCP resource cleanup scripts
+│   │   ├── cleanup.py
+│   │   └── resource_cleanup_manager.py
+│   ├── tests/                                     # Tests for build utilities
+│   │   ├── select_notebooks_test.py
+│   │   └── flaky.py
+│   └── utils/                                     # Notebook processing utilities
+│       └── tests/
 ├── .github/
 │   ├── workflows/
 │   │   ├── ci.yaml             # GitHub Actions CI (runs on every PR)
@@ -286,6 +302,27 @@ The GitHub Actions workflow (`.github/workflows/ci.yaml`) runs on every PR:
 The linter finds all `.ipynb` files changed relative to `main` and checks each one. If any check fails, the PR cannot be merged.
 
 To restart a stuck CI run, add `/gcbrun` as a PR comment.
+
+---
+
+## Notebook Execution Testing (Cloud Build)
+
+In addition to linting, official notebooks are executed end-to-end via Google Cloud Build. This infrastructure lives in `.cloud-build/` and is run by Google internally (not required for contributors to run locally).
+
+Key scripts:
+- `execute_changed_notebooks_cli.py` — detects and runs notebooks changed relative to `main`
+- `execute_notebook_cli.py` — runs a single notebook via papermill
+- `cleanup/cleanup.py` — deletes GCP resources (datasets, endpoints, models) created by notebooks
+
+**Cloud Build config** (`notebook-execution-test-cloudbuild.yaml`):
+- Timeout: 86400s (24 hours)
+- Steps: Python version check → git fetch → virtualenv → pip install → notebook execution
+- Configurable via substitution variables: `_PRIVATE_POOL_NAME`, GCS bucket, region, service account, VPC network
+- Environment variable `IS_TESTING=1` is set during execution
+
+**Notebook parameterization** — notebooks use `#@param` Colab-style annotations so test infrastructure can substitute `PROJECT_ID`, `REGION`, `BUCKET_URI`, and `SERVICE_ACCOUNT` automatically.
+
+To restart a stuck Cloud Build execution from within a PR, comment `/gcbrun`. To cancel, navigate to the Cloud Build history page from the PR check details and select Cancel.
 
 ---
 
